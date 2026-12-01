@@ -3,6 +3,8 @@
  * Every rule check and AI prompt reads from here, so a definition changes in one place.
  */
 
+import { MONTH_NAMES } from "./date-time";
+
 export const COLUMNS = {
   trackingId: "Tracking ID",
   creation: "Creation Date/Time",
@@ -171,6 +173,18 @@ export function canonicalDefectType(value: string | null | undefined): string | 
 
 export const sameDefectType = (a: string | null, b: string | null) =>
   a !== null && b !== null && canonicalDefectType(a) === canonicalDefectType(b);
+
+/* ---------- Allowed values per column ---------- */
+
+/** The official spelling of every value a column may hold (used for suggestions and casing checks). */
+export const ALLOWED_VALUES: Record<string, readonly string[]> = {
+  [COLUMNS.severity]: SEVERITIES,
+  [COLUMNS.status]: STATUSES,
+  [COLUMNS.defectType]: DEFECT_TYPES,
+  [COLUMNS.sla]: ["Within", "Beyond"],
+  [COLUMNS.carryForward]: ["Closed", "Carry Forward"],
+  [COLUMNS.month]: MONTH_NAMES,
+};
 
 /* ---------- Root cause groups (used by AI + dashboard) ---------- */
 

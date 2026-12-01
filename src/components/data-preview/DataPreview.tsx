@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Search, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronLeft, ChevronRight, Download, PencilLine, RotateCcw, Search, Sparkles, Undo2 } from "lucide-react";
 
+import { buttonClass } from "@/components/ui/badge";
 import { CARD } from "@/components/ui/section";
 import { Tabs } from "@/components/ui/tabs";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { LEVEL_COLORS, cellHighlight } from "@/components/ui/levels";
+import { downloadCSV, editedFileName } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
 import { isMissing } from "@/modules/profiling/missing-values";
 import {
@@ -17,8 +19,12 @@ import {
   type WarningType,
 } from "@/modules/data-quality/warnings";
 
+import CellEditDialog from "./CellEditDialog";
+import { WarningItem } from "./warning-tag";
+
 type PreviewTab = "all" | "issues";
 type LevelFilter = "all" | WarningLevel;
+type CellRef = { rowIndex: number; column: string };
 
 const PAGE_SIZES = [25, 50, 100];
 
@@ -27,44 +33,35 @@ const worstLevel = (warnings: RowWarning[]): WarningLevel | null =>
     ? null
     : warnings.reduce((a, b) => (LEVEL_ORDER[b.level] < LEVEL_ORDER[a.level] ? b : a)).level;
 
-/** Level tag: coloured dot + label, with an "AI" chip when the AI review found it. */
-function LevelTag({ warning }: { warning: RowWarning }) {
-  const c = LEVEL_COLORS[warning.level];
+/** Plain text box that replaces a cell while it is edited. Enter or clicking away saves, Escape cancels. */
+function InlineCellEditor({ value, onSave, onCancel }: { value: string; onSave: (v: string) => void; onCancel: () => void }) {
+  const [draft, setDraft] = useState(value);
+  const cancelled = useRef(false);
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset"
-        style={{ backgroundColor: c.tint, color: c.text, ["--tw-ring-color" as string]: c.ring }}
-      >
-        <span className="size-1.5 rounded-full" style={{ backgroundColor: c.solid }} />
-        {WARNING_CATALOG[warning.type].label}
-      </span>
-      {warning.byAI && (
-        <span className="inline-flex items-center gap-0.5 rounded bg-ink px-1.5 py-0.5 text-[10px] font-semibold text-white" title="Found by the AI content review">
-          <Sparkles className="size-2.5" /> AI
-        </span>
-      )}
-      {warning.uncertain && <span className="text-[10px] font-medium text-zinc-500">needs review</span>}
-    </span>
-  );
-}
-
-function WarningItem({ warning }: { warning: RowWarning }) {
-  return (
-    <div className="space-y-1">
-      <LevelTag warning={warning} />
-      <p className="text-xs leading-snug text-zinc-700">{warning.message}</p>
-      {warning.suggestion && (
-        <p className="text-xs text-zinc-500">
-          Suggested: <span className="font-semibold text-ink">{warning.suggestion}</span>
-        </p>
-      )}
-    </div>
+    <input
+      autoFocus
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onFocus={(e) => e.target.select()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          cancelled.current = true;
+          onCancel();
+        }
+      }}
+      onBlur={() => !cancelled.current && onSave(draft)}
+      className="w-full min-w-40 rounded border border-brand-500 bg-white px-1.5 py-0.5 text-sm text-ink outline-none ring-2 ring-brand-100"
+    />
   );
 }
 
 export default function DataPreview() {
-  const { rows, profile, issues, check } = useWorkspace();
+  const { rows, originalRows, profile, issues, check, updateCell, discardEdits, undo, undoLabel, isCellEdited, editCount } = useWorkspace();
+
+  const [editMode, setEditMode] = useState(false);
+  const [inlineCell, setInlineCell] = useState<CellRef | null>(null);
+  const [dialogCell, setDialogCell] = useState<CellRef | null>(null);
 
   const [tab, setTab] = useState<PreviewTab>("issues");
   const [level, setLevel] = useState<LevelFilter>("all");
@@ -95,17 +92,39 @@ export default function DataPreview() {
     return map;
   }, [issues, level, type]);
 
+  /** Rows with at least one edited cell. */
+  const editedRows = useMemo(
+    () => new Set(rows.flatMap((row, i) => (row !== originalRows[i] ? [i] : []))),
+    [rows, originalRows]
+  );
+
   const visibleRows = useMemo(() => {
     const q = query.trim().toLowerCase();
+    // In edit mode a row you fixed stays in the issues list, so it does not vanish under your cursor.
     const base =
       tab === "all"
         ? rows.map((_, i) => i)
-        : [...filteredWarnings.keys()].sort((a, b) => a - b);
+        : [...new Set([...filteredWarnings.keys(), ...(editMode ? editedRows : [])])].sort((a, b) => a - b);
 
     return q
       ? base.filter((i) => columns.some((c) => (rows[i][c] ?? "").toLowerCase().includes(q)))
       : base;
-  }, [tab, rows, filteredWarnings, query, columns]);
+  }, [tab, rows, filteredWarnings, query, columns, editMode, editedRows]);
+
+  // Ctrl+Z / Cmd+Z undoes the last cell change while editing (text boxes keep their own undo).
+  useEffect(() => {
+    if (!editMode || dialogCell) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select")) return;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        undo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editMode, dialogCell, undo]);
 
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / pageSize));
   const current = Math.min(page, totalPages);
@@ -128,6 +147,69 @@ export default function DataPreview() {
             { value: "all", label: "All Records", count: rows.length },
           ]}
         />
+
+        {/* Edit bar */}
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-3 rounded-lg px-3 py-2",
+            editMode ? "bg-brand-50 ring-1 ring-inset ring-brand-200" : "bg-zinc-50"
+          )}
+        >
+          <span className="text-xs text-zinc-600">
+            {editMode
+              ? "Click a cell to edit it. Highlighted cells open a fix window with their warnings. Ctrl+Z undoes."
+              : "Turn on edit mode to correct values here, then save the result as a new CSV file."}
+          </span>
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {editCount > 0 && (
+              <span className="text-xs font-medium text-brand-700">
+                {editCount} {editCount === 1 ? "cell" : "cells"} changed
+              </span>
+            )}
+            {undoLabel && (
+              <button type="button" onClick={undo} className={buttonClass.secondary} title={`Undo: ${undoLabel} (Ctrl+Z)`}>
+                <Undo2 /> Undo
+              </button>
+            )}
+            {editCount > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={discardEdits}
+                  className={buttonClass.secondary}
+                  title="Put every cell back to the uploaded value. You can undo this."
+                >
+                  <RotateCcw /> Discard all
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadCSV(rows, columns, editedFileName(profile.fileName))}
+                  className={cn(buttonClass.secondary, "border-brand-300 text-brand-700 hover:bg-brand-50")}
+                  title={`Download as ${editedFileName(profile.fileName)}; the uploaded file is not changed`}
+                >
+                  <Download /> Save as copy
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setEditMode((m) => !m);
+                setInlineCell(null);
+              }}
+              className={cn(
+                buttonClass.primary,
+                "px-4 py-2 font-semibold shadow-sm",
+                editMode && "bg-brand-700 ring-2 ring-brand-300 ring-offset-1 hover:bg-brand-800"
+              )}
+              aria-pressed={editMode}
+            >
+              {editMode ? <Check /> : <PencilLine />}
+              {editMode ? "Done editing" : "Edit data"}
+            </button>
+          </div>
+        </div>
 
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-3 pb-4">
@@ -185,7 +267,12 @@ export default function DataPreview() {
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-flex items-center gap-0.5 rounded bg-ink px-1.5 py-0.5 text-[10px] font-semibold text-white"><Sparkles className="size-2.5" /> AI</span> found by the AI review
           </span>
-          <span className="text-zinc-400">Hover a highlighted cell to see why.</span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-brand-500" /> edited
+          </span>
+          <span className="text-zinc-400">
+            {editMode ? "Click a cell to edit it." : "Hover a highlighted cell to see why."}
+          </span>
         </div>
       </div>
 
@@ -229,9 +316,15 @@ export default function DataPreview() {
 
                     <td className={cn("border-b border-zinc-100 px-3 py-2.5", tab === "issues" && "min-w-80 max-w-96")}>
                       {tab === "issues" ? (
-                        <div className="space-y-3">
-                          {rowWarnings.map((w, i) => <WarningItem key={`${w.type}-${i}`} warning={w} />)}
-                        </div>
+                        rowWarnings.length === 0 && editedRows.has(rowIndex) ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            <Check className="size-3" /> No issues left after your edits
+                          </span>
+                        ) : (
+                          <div className="space-y-3">
+                            {rowWarnings.map((w, i) => <WarningItem key={`${w.type}-${i}`} warning={w} />)}
+                          </div>
+                        )
                       ) : allWarnings.length > 0 ? (
                         <span
                           className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
@@ -250,14 +343,55 @@ export default function DataPreview() {
                         (w) => w.columns.includes(column)
                       );
                       const cellLevel = worstLevel(cellWarnings);
+                      const edited = isCellEdited(rowIndex, column);
+                      const inline = inlineCell?.rowIndex === rowIndex && inlineCell.column === column;
+                      const original = originalRows[rowIndex]?.[column];
+                      const title = [
+                        ...cellWarnings.map((w) => `${WARNING_CATALOG[w.type].label}: ${w.message}`),
+                        ...(edited ? [`Edited. Original value: ${isMissing(original) ? "(empty)" : original}`] : []),
+                      ].join("\n");
+
+                      // Highlighted cells open the fix window; plain cells become a text box in place.
+                      const open = () => {
+                        if (!editMode || inline) return;
+                        if (cellLevel) setDialogCell({ rowIndex, column });
+                        else setInlineCell({ rowIndex, column });
+                      };
+
                       return (
                         <td
                           key={column}
-                          title={cellWarnings.map((w) => `${WARNING_CATALOG[w.type].label}: ${w.message}`).join("\n") || undefined}
-                          className={cn("max-w-72 border-b border-zinc-100 px-3 py-2.5", cellLevel ? "font-medium text-ink" : "text-zinc-700")}
+                          title={inline ? undefined : title || undefined}
+                          onClick={open}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && e.target === e.currentTarget) open();
+                          }}
+                          tabIndex={editMode && !inline ? 0 : undefined}
+                          className={cn(
+                            "relative max-w-72 border-b border-zinc-100 px-3 py-2.5",
+                            cellLevel ? "font-medium text-ink" : "text-zinc-700",
+                            editMode && !inline && "cursor-pointer hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-brand-400 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
+                            inline && "py-1.5"
+                          )}
                           style={cellLevel ? cellHighlight(cellLevel) : undefined}
                         >
-                          {isMissing(value) ? <span className="italic text-zinc-400">empty</span> : value}
+                          {inline ? (
+                            <InlineCellEditor
+                              value={value ?? ""}
+                              onSave={(v) => {
+                                updateCell(rowIndex, column, v);
+                                setInlineCell(null);
+                              }}
+                              onCancel={() => setInlineCell(null)}
+                            />
+                          ) : isMissing(value) ? (
+                            <span className="italic text-zinc-400">empty</span>
+                          ) : (
+                            value
+                          )}
+                          {edited && !inline && (
+                            <span className="absolute right-1 top-1 size-1.5 rounded-full bg-brand-500" aria-label="edited" />
+                          )}
                         </td>
                       );
                     })}
@@ -267,6 +401,15 @@ export default function DataPreview() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {dialogCell && (
+        <CellEditDialog
+          key={`${dialogCell.rowIndex}|${dialogCell.column}`}
+          rowIndex={dialogCell.rowIndex}
+          column={dialogCell.column}
+          onClose={() => setDialogCell(null)}
+        />
       )}
 
       {/* Pagination */}

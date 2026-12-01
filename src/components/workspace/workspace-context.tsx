@@ -32,6 +32,7 @@ import { detectIssues, type RowIssues } from "@/modules/data-quality/detect-issu
 import type { RowWarning } from "@/modules/data-quality/warnings";
 import { analyzeRecurrence, selectGroupsForAI, type RecurrenceAnalysis } from "@/modules/insights/recurrence";
 import { COLUMNS } from "@/modules/domain/defect-domain";
+import { profileDataset } from "@/modules/profiling/profile-dataset";
 
 /* ---------- result cache (survives page reloads, keyed by row content) ---------- */
 
@@ -93,6 +94,9 @@ export interface ReportMeta {
   notes: string;
 }
 
+/** Undo steps kept for cell edits. */
+const HISTORY_LIMIT = 100;
+
 const DEFAULT_REPORT_META: ReportMeta = { title: "AMS Monthly Defect Report", preparedBy: "", notes: "" };
 
 /* ---------- types ---------- */
@@ -119,6 +123,20 @@ interface WorkspaceValue {
   rows: CSVRow[];
   profile: DatasetProfile | null;
   loadDataset: (rows: CSVRow[], profile: DatasetProfile) => void;
+
+  /** Rows as they were loaded from the file(s); `rows` holds the edited copy. */
+  originalRows: CSVRow[];
+  /** Sets one cell; every check and statistic runs again on the edited rows. */
+  updateCell: (rowIndex: number, column: string, value: string) => void;
+  /** Puts every edited cell back to its value from the file (can be undone). */
+  discardEdits: () => void;
+  /** Reverts the last edit or discard. */
+  undo: () => void;
+  /** What `undo` would revert, or null when there is nothing to undo. */
+  undoLabel: string | null;
+  isCellEdited: (rowIndex: number, column: string) => boolean;
+  /** Number of cells that differ from the file. */
+  editCount: number;
 
   rowItems: ContentCheckItem[];
   checkResults: Map<string, ContentCheckResult>;
@@ -169,6 +187,7 @@ async function postJSON<T>(url: string, body: unknown, signal?: AbortSignal): Pr
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [rows, setRows] = useState<CSVRow[]>([]);
   const [profile, setProfile] = useState<DatasetProfile | null>(null);
+  const [originalRows, setOriginalRows] = useState<CSVRow[]>([]);
 
   const [checkResults, setCheckResults] = useState<Map<string, ContentCheckResult>>(new Map());
   const [checkRun, setCheckRun] = useState<Omit<ContentCheckState, "total" | "checked">>({
@@ -210,6 +229,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     abortRef.current?.abort();
     const key = datasetKey(nextRows);
     setRows(nextRows);
+    setOriginalRows(nextRows);
+    setHistory([]);
     setProfile(nextProfile);
     setCheckRun({ status: "idle", error: null, model: null });
     setGroupRuns({});
@@ -287,6 +308,74 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [uniqueItems, checkResults, checkRun.status]);
 
   const cancelCheck = useCallback(() => abortRef.current?.abort(), []);
+
+  /* ---------- editing ---------- */
+
+  /** Rows before each change, newest last. Snapshots share unchanged row objects, so they stay small. */
+  const [history, setHistory] = useState<{ rows: CSVRow[]; label: string }[]>([]);
+
+  const applyRows = useCallback(
+    (next: CSVRow[]) => {
+      if (!profile) return;
+      setRows(next);
+      setProfile(profileDataset(next, profile.fileName));
+    },
+    [profile]
+  );
+
+  const updateCell = useCallback(
+    (rowIndex: number, column: string, value: string) => {
+      if (!profile || !rows[rowIndex] || (rows[rowIndex][column] ?? "") === value) return;
+      const next = rows.slice();
+      next[rowIndex] = { ...rows[rowIndex], [column]: value };
+      setHistory((h) => [...h, { rows, label: `${column} on row ${rowIndex + 1}` }].slice(-HISTORY_LIMIT));
+      applyRows(next);
+    },
+    [rows, profile, applyRows]
+  );
+
+  // Discarding is itself one undo step, so a mis-click does not lose the work.
+  const discardEdits = useCallback(() => {
+    if (!profile || rows === originalRows) return;
+    setHistory((h) => [...h, { rows, label: "Discard all changes" }].slice(-HISTORY_LIMIT));
+    applyRows(originalRows);
+  }, [rows, originalRows, profile, applyRows]);
+
+  const undo = useCallback(() => {
+    const last = history.at(-1);
+    if (!last) return;
+    setHistory(history.slice(0, -1));
+    applyRows(last.rows);
+  }, [history, applyRows]);
+
+  const undoLabel = history.at(-1)?.label ?? null;
+
+  const isCellEdited = useCallback(
+    (rowIndex: number, column: string) =>
+      rows[rowIndex] !== originalRows[rowIndex] &&
+      (rows[rowIndex]?.[column] ?? "") !== (originalRows[rowIndex]?.[column] ?? ""),
+    [rows, originalRows]
+  );
+
+  const editCount = useMemo(() => {
+    let count = 0;
+    rows.forEach((row, i) => {
+      const original = originalRows[i];
+      if (row === original || !original) return;
+      Object.keys(row).forEach((c) => {
+        if ((row[c] ?? "") !== (original[c] ?? "")) count += 1;
+      });
+    });
+    return count;
+  }, [rows, originalRows]);
+
+  // Edits live only in this tab until saved as a copy: warn before leaving.
+  useEffect(() => {
+    if (editCount === 0) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [editCount]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -394,6 +483,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     rows,
     profile,
     loadDataset,
+    originalRows,
+    updateCell,
+    discardEdits,
+    undo,
+    undoLabel,
+    isCellEdited,
+    editCount,
     rowItems,
     checkResults,
     check,
