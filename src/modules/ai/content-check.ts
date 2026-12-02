@@ -24,6 +24,8 @@ export type ResolutionVerdict = (typeof RESOLUTION_VERDICTS)[number];
 
 export const TYPE_VERDICTS = ["match", "mismatch", "unclear"] as const;
 export const SEVERITY_VERDICTS = ["match", "too_high", "too_low", "unclear"] as const;
+export const DESCRIPTION_VERDICTS = ["clear", "vague", "unusable"] as const;
+export const COHERENCE_VERDICTS = ["consistent", "inconsistent", "unclear"] as const;
 
 export interface ContentCheckItem {
   id: string;
@@ -49,6 +51,10 @@ export interface ContentCheckResult {
   };
   immediate: { verdict: ResolutionVerdict; reason: string };
   longTerm: { verdict: ResolutionVerdict; reason: string };
+  /** Is the description specific enough to understand and classify the defect? */
+  description: { verdict: (typeof DESCRIPTION_VERDICTS)[number]; reason: string };
+  /** Do description, resolutions and status tell one consistent story? */
+  coherence: { verdict: (typeof COHERENCE_VERDICTS)[number]; reason: string };
   rootCause: RootCauseGroupId;
 }
 
@@ -56,7 +62,7 @@ export interface ContentCheckResult {
 export const CONTENT_CHECK_BATCH_SIZE = 12;
 
 /** Bump when the prompt or result shape changes, so old cached results are ignored. */
-export const CONTENT_CHECK_VERSION = "v3";
+export const CONTENT_CHECK_VERSION = "v4";
 
 const cell = (row: CSVRow, column: string) => (row[column] ?? "").trim();
 
@@ -104,7 +110,7 @@ export function contentCheckWarnings(
 ): RowWarning[] {
   const warnings: RowWarning[] = [];
 
-  const { defectType, severity, immediate, longTerm } = result;
+  const { defectType, severity, immediate, longTerm, description, coherence } = result;
 
   if (defectType.verdict === "mismatch") {
     const suggested = canonicalDefectType(defectType.suggested);
@@ -140,6 +146,28 @@ export function contentCheckWarnings(
         { level: check.verdict === "weak" ? "info" : "warning" })
     );
   });
+
+  // Results cached before v4 have no description / coherence part.
+  if (description && description.verdict !== "clear") {
+    warnings.push(
+      makeWarning("ai_description", rowIndex, [COLUMNS.description],
+        description.reason ||
+          (description.verdict === "unusable"
+            ? "Description does not say what the problem is."
+            : "Description is too general to reproduce or classify the defect."),
+        { level: description.verdict === "unusable" ? "warning" : "info" })
+    );
+  }
+
+  if (coherence?.verdict === "inconsistent") {
+    // When both resolutions are already flagged, the contradiction mostly repeats them: keep it, but quieter.
+    const repeats = ISSUE_RESOLUTION.includes(immediate.verdict) && ISSUE_RESOLUTION.includes(longTerm.verdict);
+    warnings.push(
+      makeWarning("ai_coherence", rowIndex, [COLUMNS.description, COLUMNS.immediate, COLUMNS.longTerm, COLUMNS.status],
+        coherence.reason || "Description, resolutions and status contradict each other.",
+        repeats ? { level: "info" } : {})
+    );
+  }
 
   return warnings;
 }

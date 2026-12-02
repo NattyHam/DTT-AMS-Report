@@ -104,6 +104,18 @@ export const WARNING_CATALOG = {
     source: "ai",
     description: "Long Term Resolution is weak, unrelated, or not a preventive action.",
   },
+  ai_description: {
+    label: "Unclear Description",
+    level: "info",
+    source: "ai",
+    description: "Description is too general (or says nothing) to understand, reproduce or classify the defect.",
+  },
+  ai_coherence: {
+    label: "Inconsistent Content",
+    level: "warning",
+    source: "ai",
+    description: "Description, Immediate / Long Term Resolutions and Status contradict each other.",
+  },
 } as const satisfies Record<
   string,
   { label: string; level: WarningLevel; source: WarningSource; description: string }

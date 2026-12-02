@@ -40,8 +40,9 @@ On Statistics, the **Period** filter picks one month (the latest by default), al
 ## How the AI is used
 
 1. **Content review** (`/api/ai/content-check`): per row, checks Defect Type vs description,
-   Severity vs impact, and whether Immediate / Long Term Resolutions are real resolutions;
-   also assigns a root-cause group. Rows with identical content are sent once, in batches of 12,
+   Severity vs impact, whether Immediate / Long Term Resolutions are real resolutions,
+   whether the description is specific enough, and whether description, resolutions and Status
+   contradict each other; also assigns a root-cause group. Rows with identical content are sent once, in batches of 12,
    one batch at a time (progress, stop / continue). Results are cached in the browser's localStorage.
 2. **Insights** (`/api/ai/insights`): recurring groups are found **without AI**
    (`src/modules/insights/recurrence.ts`); only their aggregated statistics are sent to the AI

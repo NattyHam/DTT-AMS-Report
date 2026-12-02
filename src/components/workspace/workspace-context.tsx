@@ -97,6 +97,19 @@ export interface ReportMeta {
 /** Undo steps kept for cell edits. */
 const HISTORY_LIMIT = 100;
 
+/**
+ * Rows with one cell set. A row that ends up equal to the file again goes back to the original
+ * row object, so it no longer counts as an edited row.
+ */
+function withCell(rows: CSVRow[], originalRows: CSVRow[], rowIndex: number, column: string, value: string): CSVRow[] {
+  const changed = { ...rows[rowIndex], [column]: value };
+  const original = originalRows[rowIndex];
+  const next = rows.slice();
+  next[rowIndex] =
+    original && Object.keys(changed).every((c) => (changed[c] ?? "") === (original[c] ?? "")) ? original : changed;
+  return next;
+}
+
 const DEFAULT_REPORT_META: ReportMeta = { title: "AMS Monthly Defect Report", preparedBy: "", notes: "" };
 
 /* ---------- types ---------- */
@@ -128,6 +141,8 @@ interface WorkspaceValue {
   originalRows: CSVRow[];
   /** Sets one cell; every check and statistic runs again on the edited rows. */
   updateCell: (rowIndex: number, column: string, value: string) => void;
+  /** Puts one edited cell back to its value from the file (can be undone). */
+  revertCell: (rowIndex: number, column: string) => void;
   /** Puts every edited cell back to its value from the file (can be undone). */
   discardEdits: () => void;
   /** Reverts the last edit or discard. */
@@ -326,12 +341,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const updateCell = useCallback(
     (rowIndex: number, column: string, value: string) => {
       if (!profile || !rows[rowIndex] || (rows[rowIndex][column] ?? "") === value) return;
-      const next = rows.slice();
-      next[rowIndex] = { ...rows[rowIndex], [column]: value };
+      const next = withCell(rows, originalRows, rowIndex, column, value);
       setHistory((h) => [...h, { rows, label: `${column} on row ${rowIndex + 1}` }].slice(-HISTORY_LIMIT));
       applyRows(next);
     },
-    [rows, profile, applyRows]
+    [rows, originalRows, profile, applyRows]
+  );
+
+  /** Puts one cell back to its value from the file; one undo step like any edit. */
+  const revertCell = useCallback(
+    (rowIndex: number, column: string) => {
+      if (!profile || !rows[rowIndex] || !originalRows[rowIndex]) return;
+      if ((rows[rowIndex][column] ?? "") === (originalRows[rowIndex][column] ?? "")) return;
+
+      const next = withCell(rows, originalRows, rowIndex, column, originalRows[rowIndex][column] ?? "");
+      setHistory((h) => [...h, { rows, label: `Revert ${column} on row ${rowIndex + 1}` }].slice(-HISTORY_LIMIT));
+      applyRows(next);
+    },
+    [rows, originalRows, profile, applyRows]
   );
 
   // Discarding is itself one undo step, so a mis-click does not lose the work.
@@ -485,6 +512,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     loadDataset,
     originalRows,
     updateCell,
+    revertCell,
     discardEdits,
     undo,
     undoLabel,

@@ -57,7 +57,7 @@ function InlineCellEditor({ value, onSave, onCancel }: { value: string; onSave: 
 }
 
 export default function DataPreview() {
-  const { rows, originalRows, profile, issues, check, updateCell, discardEdits, undo, undoLabel, isCellEdited, editCount } = useWorkspace();
+  const { rows, originalRows, profile, issues, check, updateCell, revertCell, discardEdits, undo, undoLabel, isCellEdited, editCount } = useWorkspace();
 
   const [editMode, setEditMode] = useState(false);
   const [inlineCell, setInlineCell] = useState<CellRef | null>(null);
@@ -269,6 +269,7 @@ export default function DataPreview() {
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-brand-500" /> edited
+            {editMode && <span className="text-zinc-400">(click <RotateCcw className="inline size-3" /> on a cell to revert it)</span>}
           </span>
           <span className="text-zinc-400">
             {editMode ? "Click a cell to edit it." : "Hover a highlighted cell to see why."}
@@ -371,7 +372,8 @@ export default function DataPreview() {
                             "relative max-w-72 border-b border-zinc-100 px-3 py-2.5",
                             cellLevel ? "font-medium text-ink" : "text-zinc-700",
                             editMode && !inline && "cursor-pointer hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-brand-400 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
-                            inline && "py-1.5"
+                            inline && "py-1.5",
+                            edited && editMode && !inline && "pr-6"
                           )}
                           style={cellLevel ? cellHighlight(cellLevel) : undefined}
                         >
@@ -389,9 +391,23 @@ export default function DataPreview() {
                           ) : (
                             value
                           )}
-                          {edited && !inline && (
+                          {edited && !inline && (editMode ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                revertCell(rowIndex, column);
+                              }}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center rounded-full bg-brand-500 text-white shadow-sm hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-brand-700"
+                              title={`Revert to original: ${isMissing(original) ? "(empty)" : original}`}
+                              aria-label={`Revert ${column} on row ${rowIndex + 1} to the original value`}
+                            >
+                              <RotateCcw className="size-2.5" />
+                            </button>
+                          ) : (
                             <span className="absolute right-1 top-1 size-1.5 rounded-full bg-brand-500" aria-label="edited" />
-                          )}
+                          ))}
                         </td>
                       );
                     })}

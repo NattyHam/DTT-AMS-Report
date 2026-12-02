@@ -66,6 +66,8 @@ export default function AIContentCheckPanel({ onOpenPreview }: { onOpenPreview: 
     let reviewed = 0;
     let typeMismatch = 0;
     let severity = 0;
+    let unclearDescription = 0;
+    let inconsistent = 0;
     const pairs = new Map<string, { from: string; to: string; count: number }>();
 
     rowItems.forEach((item) => {
@@ -75,6 +77,8 @@ export default function AIContentCheckPanel({ onOpenPreview }: { onOpenPreview: 
       immediate[r.immediate.verdict] += 1;
       longTerm[r.longTerm.verdict] += 1;
       if (r.severity.verdict === "too_high" || r.severity.verdict === "too_low") severity += 1;
+      if (r.description && r.description.verdict !== "clear") unclearDescription += 1;
+      if (r.coherence?.verdict === "inconsistent") inconsistent += 1;
       if (r.defectType.verdict === "mismatch") {
         typeMismatch += 1;
         const from = canonicalDefectType(item.defectType) ?? (item.defectType || "(empty)");
@@ -94,6 +98,8 @@ export default function AIContentCheckPanel({ onOpenPreview }: { onOpenPreview: 
       longTerm,
       typeMismatch,
       severity,
+      unclearDescription,
+      inconsistent,
       immediateIssues: resolutionIssues(immediate),
       longTermIssues: resolutionIssues(longTerm),
       pairs: [...pairs.values()].sort((a, b) => b.count - a.count).slice(0, 8),
@@ -127,7 +133,7 @@ export default function AIContentCheckPanel({ onOpenPreview }: { onOpenPreview: 
     <Section
       icon={<Sparkles className="size-4 text-brand-600" />}
       title="AI Content Review"
-      description="Checks whether Defect Type fits the description, Severity fits the impact, and the resolutions are real resolutions."
+      description="Checks whether Defect Type fits the description and resolutions, Severity fits the impact, the resolutions are real resolutions, the description is specific, and the row tells one consistent story."
       actions={action}
     >
       {/* Status */}
@@ -174,11 +180,13 @@ export default function AIContentCheckPanel({ onOpenPreview }: { onOpenPreview: 
       {/* Results */}
       {summary.reviewed > 0 && (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <StatTile label="Defect Type Mismatch" value={summary.typeMismatch} tone={summary.typeMismatch ? "warning" : "good"} hint="rows where the type does not fit" />
             <StatTile label="Severity Questioned" value={summary.severity} tone={summary.severity ? "warning" : "good"} hint="impact looks higher or lower" />
             <StatTile label="Immediate Resolution" value={summary.immediateIssues} tone={summary.immediateIssues ? "bad" : "good"} hint="vague, unrelated or not a fix" />
             <StatTile label="Long-Term Resolution" value={summary.longTermIssues} tone={summary.longTermIssues ? "bad" : "good"} hint="vague, unrelated or not preventive" />
+            <StatTile label="Unclear Description" value={summary.unclearDescription} tone={summary.unclearDescription ? "warning" : "good"} hint="too general to reproduce or classify" />
+            <StatTile label="Inconsistent Content" value={summary.inconsistent} tone={summary.inconsistent ? "bad" : "good"} hint="description, resolutions and status disagree" />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">

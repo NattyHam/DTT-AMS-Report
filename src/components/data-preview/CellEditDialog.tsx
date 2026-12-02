@@ -36,7 +36,7 @@ interface Props {
 }
 
 export default function CellEditDialog({ rowIndex, column, onClose }: Props) {
-  const { rows, originalRows, profile, issues, updateCell } = useWorkspace();
+  const { rows, originalRows, profile, issues, updateCell, revertCell } = useWorkspace();
 
   const row = rows[rowIndex];
   const current = row?.[column] ?? "";
@@ -205,15 +205,21 @@ export default function CellEditDialog({ rowIndex, column, onClose }: Props) {
         </div>
 
         <footer className="flex items-center justify-between gap-2 border-t border-zinc-200 bg-zinc-50 px-5 py-3">
-          <button
-            type="button"
-            disabled={draft === original}
-            onClick={() => setDraft(original)}
-            className={buttonClass.secondary}
-            title="Put back the value from the uploaded file"
-          >
-            <RotateCcw /> Use original
-          </button>
+          {current !== original ? (
+            <button
+              type="button"
+              onClick={() => {
+                revertCell(rowIndex, column);
+                onClose();
+              }}
+              className={buttonClass.secondary}
+              title={`Put back "${original || "(empty)"}" from the uploaded file. You can undo this.`}
+            >
+              <RotateCcw /> Revert to original
+            </button>
+          ) : (
+            <span />
+          )}
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className={buttonClass.secondary}>Cancel</button>
             <button type="button" onClick={save} disabled={draft === current} className={buttonClass.primary}>Save change</button>

@@ -57,7 +57,7 @@ export async function POST(request: Request) {
         jsonMode: true,
         temperature: 0,
         // Generous: reasoning models spend part of this budget before answering.
-        maxTokens: 1500 + items.length * 350,
+        maxTokens: 1500 + items.length * 450,
       })
     );
 
