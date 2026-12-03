@@ -5,13 +5,22 @@
  */
 import type { ReportConfig } from "@/components/report/report-types";
 import type { ContentCheckResult } from "@/modules/ai/content-check";
+import type { RowIssues } from "@/modules/data-quality/detect-issues";
 import type { DashboardInsights } from "@/modules/ai/insights";
 import type { CSVRow } from "@/types/dataset";
 
 export interface ReportPayload {
   createdAt: string;
   fileName: string;
+  /** Rows for statistics: each defect once, with its latest status (older carried-over copies left out). */
   rows: CSVRow[];
+  /** Each defect once, as its creation month's report recorded it; used when config.statusView is "reported". */
+  reportedRows?: CSVRow[];
+  /**
+   * The app's warnings for every loaded row (dismissed ones already removed) and how many rows
+   * were checked. Missing in reports saved before this existed: the report then re-runs the checks.
+   */
+  quality?: { issues: RowIssues[]; rowCount: number };
   config: ReportConfig;
   meta: { title: string; preparedBy: string; notes: string };
   insights: DashboardInsights | null;

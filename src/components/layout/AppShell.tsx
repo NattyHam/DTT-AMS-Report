@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import CSVUploader from "@/components/upload/CSVUploader";
+import LoadedFiles from "@/components/layout/LoadedFiles";
 import { useWorkspace, type ReportMeta } from "@/components/workspace/workspace-context";
 import { cn } from "@/lib/utils";
 
@@ -65,7 +66,7 @@ const TITLES: Record<PageId, { title: string; description: string }> = {
 };
 
 export default function AppShell() {
-  const { rows, profile, loadDataset, issues, rowItems, checkResults, insights } = useWorkspace();
+  const { rows, statRows, reportedRows, rowSources, profile, loadDataset, issues, rowItems, checkResults, insights } = useWorkspace();
 
   /** Saves everything the report needs, then shows it in its own tab. */
   const openReport = async (config: ReportConfig, meta: ReportMeta) => {
@@ -76,7 +77,9 @@ export default function AppShell() {
       const id = await saveReportPayload({
         createdAt: new Date().toISOString(),
         fileName: profile?.fileName ?? "",
-        rows,
+        rows: statRows,
+        reportedRows: reportedRows !== statRows ? reportedRows : undefined,
+        quality: { issues: [...issues.values()], rowCount: rows.length },
         config,
         meta,
         insights: insights.data,
@@ -159,10 +162,14 @@ export default function AppShell() {
         {profile && (
           <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 bg-white/90 px-6 py-2.5 backdrop-blur md:px-8">
             <div className="flex min-w-0 items-center gap-3">
-              <FileSpreadsheet className="size-4 shrink-0 text-brand-600" />
-              <span className="max-w-md truncate text-sm font-medium" title={profile.fileName}>{profile.fileName}</span>
+              <LoadedFiles />
               <span className="text-sm text-zinc-500">
                 {rows.length.toLocaleString()} rows · {profile.totalColumns} columns
+                {rows.length > statRows.length && (
+                  <span title="The same defect (Tracking ID and creation time) is in more than one monthly file. Statistics count it once, from the latest report; Data Preview shows every row.">
+                    {" "}· {(rows.length - statRows.length).toLocaleString()} carried over, counted once
+                  </span>
+                )}
               </span>
             </div>
 
@@ -182,7 +189,7 @@ export default function AppShell() {
                 <FileDown /> Export PDF
               </button>
               {exportError && <span className="max-w-56 truncate text-xs text-red-800" title={exportError}>{exportError}</span>}
-              <CSVUploader variant="append" onDataLoaded={loadDataset} current={{ rows, fileName: profile.fileName }} />
+              <CSVUploader variant="append" onDataLoaded={loadDataset} current={{ rows, fileName: profile.fileName, sources: rowSources }} />
               <CSVUploader variant="replace" onDataLoaded={loadDataset} />
             </div>
           </header>
@@ -209,7 +216,7 @@ export default function AppShell() {
 
               {page === "data-overview" && <DataOverview onOpenPreview={() => setPage("data-preview")} />}
               {page === "data-preview" && <DataPreview />}
-              {page === "dashboard-stats" && <Dashboard rows={rows} />}
+              {page === "dashboard-stats" && <Dashboard latestRows={statRows} reportedRows={reportedRows} />}
               {page === "dashboard-insights" && <InsightsPage onOpenDataCheck={() => setPage("data-overview")} />}
             </>
           )}

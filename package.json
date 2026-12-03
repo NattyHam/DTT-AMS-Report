@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "tsx --test tests/date-time.test.ts tests/rule-checks.test.ts tests/content-check.test.ts tests/fixes.test.ts tests/carry-over.test.ts",
+    "eval:ai": "tsx --env-file=.env.local scripts/eval-ai.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

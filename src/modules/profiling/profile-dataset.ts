@@ -30,9 +30,10 @@ function detectType(values: string[]): DataType {
     return "numeric";
   }
 
+  // A date, optionally followed by a time ("16/7/2026 10:00", "2026-07-16T10:00").
   const dateLike = valid.filter((v) =>
-    /^\d{4}-\d{1,2}-\d{1,2}$/.test(v) ||
-    /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(v)
+    /^\d{4}-\d{1,2}-\d{1,2}(?:[T\s]\d{1,2}:\d{2}.*)?$/.test(v.trim()) ||
+    /^\d{1,2}\/\d{1,2}\/\d{4}(?:\s+\d{1,2}:\d{2}.*)?$/.test(v.trim())
   );
 
   if (dateLike.length / valid.length >= 0.8) {

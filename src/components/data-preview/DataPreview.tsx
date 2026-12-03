@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Download, PencilLine, RotateCcw, Search, Sparkles, Undo2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, History, Loader2, PencilLine, RotateCcw, Search, Sparkles, Undo2, Wand2, X } from "lucide-react";
 
 import { buttonClass } from "@/components/ui/badge";
 import { CARD } from "@/components/ui/section";
@@ -10,6 +10,7 @@ import { useWorkspace } from "@/components/workspace/workspace-context";
 import { LEVEL_COLORS, cellHighlight } from "@/components/ui/levels";
 import { downloadCSV, editedFileName } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
+import { fixOf } from "@/modules/data-quality/fixes";
 import { isMissing } from "@/modules/profiling/missing-values";
 import {
   LEVEL_ORDER,
@@ -19,10 +20,12 @@ import {
   type WarningType,
 } from "@/modules/data-quality/warnings";
 
+import BulkFixDialog from "./BulkFixDialog";
 import CellEditDialog from "./CellEditDialog";
-import { WarningItem } from "./warning-tag";
+import DismissedList from "./DismissedList";
+import { DismissControl, WarningItem } from "./warning-tag";
 
-type PreviewTab = "all" | "issues";
+type PreviewTab = "all" | "issues" | "dismissed";
 type LevelFilter = "all" | WarningLevel;
 type CellRef = { rowIndex: number; column: string };
 
@@ -57,11 +60,15 @@ function InlineCellEditor({ value, onSave, onCancel }: { value: string; onSave: 
 }
 
 export default function DataPreview() {
-  const { rows, originalRows, profile, issues, check, updateCell, revertCell, discardEdits, undo, undoLabel, isCellEdited, editCount } = useWorkspace();
+  const {
+    rows, originalRows, profile, issues, check, updateCell, revertCell, discardEdits, undo, undoLabel, isCellEdited, editCount,
+    restoredEdits, clearRestoredNotice, aiStaleRows, recheckEdited, dismissed, dismissWarning,
+  } = useWorkspace();
 
   const [editMode, setEditMode] = useState(false);
   const [inlineCell, setInlineCell] = useState<CellRef | null>(null);
   const [dialogCell, setDialogCell] = useState<CellRef | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   const [tab, setTab] = useState<PreviewTab>("issues");
   const [level, setLevel] = useState<LevelFilter>("all");
@@ -111,9 +118,20 @@ export default function DataPreview() {
       : base;
   }, [tab, rows, filteredWarnings, query, columns, editMode, editedRows]);
 
+  /** Warnings on the rows the filters show; "Apply suggestions" works on exactly these. */
+  const visibleWarnings = useMemo(
+    () => (tab === "dismissed" ? [] : visibleRows.flatMap((i) => filteredWarnings.get(i) ?? [])),
+    [tab, visibleRows, filteredWarnings]
+  );
+  const fixableCount = useMemo(
+    () => new Set(visibleWarnings.map((w) => fixOf(w, rows[w.rowIndex])).filter(Boolean).map((f) => `${f!.rowIndex}|${f!.column}`)).size,
+    [visibleWarnings, rows]
+  );
+  const staleRows = useMemo(() => new Set(aiStaleRows), [aiStaleRows]);
+
   // Ctrl+Z / Cmd+Z undoes the last cell change while editing (text boxes keep their own undo).
   useEffect(() => {
-    if (!editMode || dialogCell) return;
+    if (!editMode || dialogCell || bulkOpen) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select")) return;
@@ -124,7 +142,7 @@ export default function DataPreview() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editMode, dialogCell, undo]);
+  }, [editMode, dialogCell, bulkOpen, undo]);
 
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / pageSize));
   const current = Math.min(page, totalPages);
@@ -145,8 +163,23 @@ export default function DataPreview() {
           items={[
             { value: "issues", label: "Rows with Issues", count: filteredWarnings.size },
             { value: "all", label: "All Records", count: rows.length },
+            { value: "dismissed", label: "Dismissed", count: dismissed.length },
           ]}
         />
+
+        {restoredEdits && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900 ring-1 ring-inset ring-sky-200">
+            <History className="size-4" />
+            <span>
+              Restored {restoredEdits.count} unsaved {restoredEdits.count === 1 ? "edit" : "edits"} from{" "}
+              {new Date(restoredEdits.savedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.
+              Edits stay in this browser until you discard them; use Save as copy to get the file.
+            </span>
+            <button type="button" onClick={clearRestoredNotice} className="ml-auto rounded p-0.5 hover:bg-sky-100" aria-label="Hide this notice">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Edit bar */}
         <div
@@ -157,11 +190,33 @@ export default function DataPreview() {
         >
           <span className="text-xs text-zinc-600">
             {editMode
-              ? "Click a cell to edit it. Highlighted cells open a fix window with their warnings. Ctrl+Z undoes."
+              ? "Click a cell to edit it. Highlighted cells open a fix window with their warnings. Ctrl+Z undoes. Edits are kept in this browser until you discard them."
               : "Turn on edit mode to correct values here, then save the result as a new CSV file."}
           </span>
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            {aiStaleRows.length > 0 && (
+              <button
+                type="button"
+                onClick={recheckEdited}
+                disabled={check.status === "running"}
+                className={cn(buttonClass.secondary, "border-zinc-800 text-ink")}
+                title="The AI review of these rows ran on the text before your edits. Only these rows are sent."
+              >
+                {check.status === "running" ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                {check.status === "running" ? "AI checking..." : `Re-check ${aiStaleRows.length} edited ${aiStaleRows.length === 1 ? "row" : "rows"} with AI`}
+              </button>
+            )}
+            {editMode && fixableCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setBulkOpen(true)}
+                className={buttonClass.secondary}
+                title="Use the suggested value for every warning shown with the current filters. You choose which checks first."
+              >
+                <Wand2 /> Apply suggestions ({fixableCount})
+              </button>
+            )}
             {editCount > 0 && (
               <span className="text-xs font-medium text-brand-700">
                 {editCount} {editCount === 1 ? "cell" : "cells"} changed
@@ -211,6 +266,7 @@ export default function DataPreview() {
           </div>
         </div>
 
+        {tab !== "dismissed" && (<>
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-3 pb-4">
           <label className="relative min-w-56 flex-1">
@@ -275,10 +331,13 @@ export default function DataPreview() {
             {editMode ? "Click a cell to edit it." : "Hover a highlighted cell to see why."}
           </span>
         </div>
+        </>)}
       </div>
 
       {/* Table */}
-      {pageRows.length === 0 ? (
+      {tab === "dismissed" ? (
+        <DismissedList />
+      ) : pageRows.length === 0 ? (
         <div className="border-t border-zinc-100 py-16 text-center">
           <p className="font-medium text-zinc-800">
             {tab === "issues" && !query ? "No rows match these filters" : "No matching rows"}
@@ -323,7 +382,19 @@ export default function DataPreview() {
                           </span>
                         ) : (
                           <div className="space-y-3">
-                            {rowWarnings.map((w, i) => <WarningItem key={`${w.type}-${i}`} warning={w} />)}
+                            {rowWarnings.map((w, i) => (
+                              <WarningItem
+                                key={`${w.type}-${i}`}
+                                warning={w}
+                                actions={<DismissControl onDismiss={(reason) => dismissWarning(w, reason)} />}
+                              />
+                            ))}
+                            {staleRows.has(rowIndex) && (
+                              <p className="text-[11px] text-zinc-500">
+                                <Sparkles className="mr-1 inline size-3" />
+                                AI review is out of date for this row: it ran before your edit.
+                              </p>
+                            )}
                           </div>
                         )
                       ) : allWarnings.length > 0 ? (
@@ -428,7 +499,10 @@ export default function DataPreview() {
         />
       )}
 
+      {bulkOpen && <BulkFixDialog warnings={visibleWarnings} onClose={() => setBulkOpen(false)} />}
+
       {/* Pagination */}
+      {tab !== "dismissed" && (
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 px-6 py-3 text-sm text-zinc-600">
         <span>
           {visibleRows.length === 0
@@ -464,6 +538,7 @@ export default function DataPreview() {
           </button>
         </div>
       </div>
+      )}
     </section>
   );
 }

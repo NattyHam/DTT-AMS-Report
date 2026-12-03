@@ -1,0 +1,539 @@
+{
+  "file": "defects-july-2026-with-issues.csv",
+  "rows": {
+    "1": {
+      "id": "Issue - 675001",
+      "expect": [],
+      "note": "clean"
+    },
+    "2": {
+      "id": "Issue - 675002",
+      "expect": [],
+      "note": "clean"
+    },
+    "3": {
+      "id": "Issue - 675003",
+      "expect": [],
+      "note": "clean"
+    },
+    "4": {
+      "id": "Issue - 675004",
+      "expect": [],
+      "note": "clean"
+    },
+    "5": {
+      "id": "Issue - 675005",
+      "expect": [],
+      "note": "clean"
+    },
+    "6": {
+      "id": "Issue - 675006",
+      "expect": [
+        "missing_expected:Resolution Date"
+      ],
+      "note": "clean CR (Resolution Date empty is expected)"
+    },
+    "7": {
+      "id": "Issue - 675007",
+      "expect": [],
+      "note": "clean"
+    },
+    "8": {
+      "id": "Issue - 675008",
+      "expect": [],
+      "note": "clean"
+    },
+    "9": {
+      "id": "Issue - 675009",
+      "expect": [
+        "missing_expected:Resolution Date"
+      ],
+      "note": "clean open (Resolution Date empty is expected)"
+    },
+    "10": {
+      "id": "Issue - 675010",
+      "expect": [],
+      "note": "clean"
+    },
+    "11": {
+      "id": "Issue - 675011",
+      "expect": [
+        "missing_expected:Resolution Date"
+      ],
+      "note": "clean CR"
+    },
+    "12": {
+      "id": "Issue - 675012",
+      "expect": [],
+      "note": "clean"
+    },
+    "13": {
+      "id": "Issue - 675013",
+      "expect": [
+        "missing_expected:Resolution Date"
+      ],
+      "note": "clean open"
+    },
+    "14": {
+      "id": "Issue - 675014",
+      "expect": [],
+      "note": "clean"
+    },
+    "15": {
+      "id": "Issue - 675015",
+      "expect": [
+        "missing_expected:Resolution Date"
+      ],
+      "note": "clean rejected"
+    },
+    "16": {
+      "id": "Issue - 675016",
+      "expect": [
+        "missing_expected:Resolution Date"
+      ],
+      "note": "clean open"
+    },
+    "17": {
+      "id": "Issue - 675017",
+      "expect": [],
+      "note": "holiday check: 28-29 Jul are Thai holidays -> only 1 business day, must NOT be flagged"
+    },
+    "18": {
+      "id": "Issue - 675018",
+      "expect": [],
+      "note": "weekend/holiday check: response 2 business hours, resolution 2 business days -> must NOT be flagged"
+    },
+    "19": {
+      "id": "Issue - 675019",
+      "expect": [
+        "invalid_value:Severity"
+      ],
+      "note": "invalid_value: Severity 'Sev 5'"
+    },
+    "20": {
+      "id": "Issue - 675020",
+      "expect": [
+        "invalid_value:Status",
+        "missing_unclassified:Resolution Date"
+      ],
+      "note": "invalid_value: unknown Status '06_Issue_On Hold'"
+    },
+    "21": {
+      "id": "Issue - 675021",
+      "expect": [
+        "invalid_value:Defect Type"
+      ],
+      "note": "invalid_value: Defect Type '19_Performance'"
+    },
+    "22": {
+      "id": "Issue - 675022",
+      "expect": [
+        "invalid_value:SLA"
+      ],
+      "note": "invalid_value: SLA 'Within SLA'"
+    },
+    "23": {
+      "id": "Issue - 675023",
+      "expect": [
+        "carry_forward_rule:Carry Forward",
+        "invalid_value:Carry Forward"
+      ],
+      "note": "invalid_value: Carry Forward 'Open'"
+    },
+    "24": {
+      "id": "Issue - 675024",
+      "expect": [
+        "duplicate_id:Tracking ID"
+      ],
+      "note": "duplicate_id with row 25"
+    },
+    "25": {
+      "id": "Issue - 675024",
+      "expect": [
+        "duplicate_id:Tracking ID"
+      ],
+      "note": "duplicate_id with row 24"
+    },
+    "26": {
+      "id": "Issue - 675026",
+      "expect": [
+        "duplicate_id:Tracking ID",
+        "duplicate_row:row"
+      ],
+      "note": "duplicate_row with row 27 (+ duplicate_id)"
+    },
+    "27": {
+      "id": "Issue - 675026",
+      "expect": [
+        "duplicate_id:Tracking ID",
+        "duplicate_row:row"
+      ],
+      "note": "duplicate_row with row 26 (+ duplicate_id)"
+    },
+    "28": {
+      "id": "Issue - 675028",
+      "expect": [
+        "date_order:AMS Assignment Date"
+      ],
+      "note": "date_order: Assignment before Creation"
+    },
+    "29": {
+      "id": "Issue - 675029",
+      "expect": [
+        "date_order:Respond Data/Time"
+      ],
+      "note": "date_order: Respond before Creation"
+    },
+    "30": {
+      "id": "Issue - 675030",
+      "expect": [
+        "date_order:Resolution Date"
+      ],
+      "note": "date_order: Resolution before Creation"
+    },
+    "31": {
+      "id": "Issue - 675031",
+      "expect": [
+        "month_mismatch:Month"
+      ],
+      "note": "month_mismatch: Month 'June' but created in July"
+    },
+    "32": {
+      "id": "Issue - 675032",
+      "expect": [
+        "carry_forward_rule:Carry Forward",
+        "missing_expected:Resolution Date"
+      ],
+      "note": "carry_forward_rule: CR but Carry Forward 'Closed'"
+    },
+    "33": {
+      "id": "Issue - 675033",
+      "expect": [
+        "carry_forward_rule:Carry Forward"
+      ],
+      "note": "carry_forward_rule: non-CR Within but Carry Forward"
+    },
+    "34": {
+      "id": "Issue - 675034",
+      "expect": [
+        "defect_type_mismatch:Defect Type",
+        "missing_expected:Resolution Date"
+      ],
+      "note": "defect_type_mismatch: CR status but Defect Type 02"
+    },
+    "35": {
+      "id": "Issue - 675035",
+      "expect": [
+        "defect_type_mismatch:Defect Type"
+      ],
+      "note": "defect_type_mismatch: Defect Type 15 but Status not CR"
+    },
+    "36": {
+      "id": "Issue - 675036",
+      "expect": [
+        "sla_resolution:SLA"
+      ],
+      "note": "sla_resolution: Sev 2 resolved 5 business days later but SLA Within"
+    },
+    "37": {
+      "id": "Issue - 675037",
+      "expect": [
+        "sla_response:SLA"
+      ],
+      "note": "sla_response: Sev 1 responded after 4.5 clock hours but SLA Within"
+    },
+    "38": {
+      "id": "Issue - 675038",
+      "expect": [
+        "sla_response:SLA"
+      ],
+      "note": "sla_response: Sev 3-High responded after 14 business hours (weekend skipped) but SLA Within"
+    },
+    "39": {
+      "id": "Issue - 675039",
+      "expect": [
+        "missing_potential:Resolution Date"
+      ],
+      "note": "missing_potential: Closed but Resolution Date empty"
+    },
+    "40": {
+      "id": "Issue - 675040",
+      "expect": [
+        "missing_unclassified:Company"
+      ],
+      "note": "missing_unclassified: Company empty"
+    },
+    "41": {
+      "id": "Issue - 675041",
+      "expect": [
+        "missing_unclassified:Resolution Date",
+        "missing_unclassified:Status"
+      ],
+      "note": "missing_unclassified: Status and Resolution Date both empty"
+    },
+    "42": {
+      "id": "Issue - 675042",
+      "expect": [
+        "invalid_format:Resolution Date"
+      ],
+      "note": "invalid_format: Resolution Date '31/6/2026' (no 31 June)"
+    },
+    "43": {
+      "id": "Issue - 675043",
+      "expect": [
+        "inconsistent_format:Defect Type",
+        "inconsistent_format:Status",
+        "missing_expected:Resolution Date"
+      ],
+      "note": "inconsistent_format: '08_issue_rejected' / '09_duplicate defect' (lower case) -> also flags row 15"
+    },
+    "44": {
+      "id": "Issue - 675044",
+      "expect": [],
+      "note": "AI: Severity too low (outage rated Sev 4)"
+    },
+    "45": {
+      "id": "Issue - 675045",
+      "expect": [],
+      "note": "AI: Severity too high (typo rated Sev 1)"
+    },
+    "46": {
+      "id": "Issue - 675046",
+      "expect": [],
+      "note": "AI: Defect Type mismatch (access issue labelled UI Improvement -> 16)"
+    },
+    "47": {
+      "id": "Issue - 675047",
+      "expect": [],
+      "note": "AI: weak Immediate ('ok') and Long Term ('N/A') resolutions"
+    },
+    "48": {
+      "id": "Issue - 675048",
+      "expect": [],
+      "note": "AI: resolutions are not real fixes"
+    },
+    "49": {
+      "id": "Issue - 675049",
+      "expect": [],
+      "note": "AI: resolutions unrelated to the description"
+    },
+    "50": {
+      "id": "Issue - 675050",
+      "expect": [],
+      "note": "AI: Defect Type mismatch (user inquiry labelled System Interface -> 05)"
+    },
+    "51": {
+      "id": "Issue - 675051",
+      "expect": [],
+      "note": "AI: Defect Type mismatch (user asks to change their own value -> 14, recorded as 12)"
+    },
+    "52": {
+      "id": "Issue - 675052",
+      "expect": [],
+      "note": "AI: Defect Type mismatch (master data request -> 13, recorded as 12)"
+    },
+    "53": {
+      "id": "Issue - 675053",
+      "expect": [],
+      "note": "AI: Unclear Description (vague)"
+    },
+    "54": {
+      "id": "Issue - 675054",
+      "expect": [],
+      "note": "AI: Unclear Description (unusable)"
+    },
+    "55": {
+      "id": "Issue - 675055",
+      "expect": [],
+      "note": "AI: Inconsistent Content (Immediate says user entry error, Long Term blames the source feed)"
+    },
+    "56": {
+      "id": "Issue - 675056",
+      "expect": [],
+      "note": "AI: Inconsistent Content (Status Closed but resolutions say work not done)"
+    },
+    "57": {
+      "id": "Issue - 675057",
+      "expect": [
+        "missing_expected:Resolution Date"
+      ],
+      "note": "AI: Inconsistent Content (Status Rejected but a fix was delivered)"
+    },
+    "58": {
+      "id": "Issue - 675058",
+      "expect": [
+        "duplicate_id:Tracking ID",
+        "invalid_value:Severity"
+      ],
+      "note": "invalid_value: Severity 'Sev3-High' (missing spaces) + duplicate_id with row 60"
+    },
+    "59": {
+      "id": "Issue - 675059",
+      "expect": [],
+      "note": "NO warning: '4 Security' is an accepted spelling of 04_Security/Authorization"
+    },
+    "60": {
+      "id": "Issue - 675058 ",
+      "expect": [
+        "duplicate_id:Tracking ID"
+      ],
+      "note": "duplicate_id: 'Issue - 675058 ' (trailing space) is the same ID as row 58"
+    },
+    "61": {
+      "id": "",
+      "expect": [
+        "missing_unclassified:Tracking ID"
+      ],
+      "note": "missing_unclassified: Tracking ID empty"
+    },
+    "62": {
+      "id": "Issue - 675062",
+      "expect": [
+        "missing_unclassified:Company"
+      ],
+      "note": "missing_unclassified: Company is only spaces"
+    },
+    "63": {
+      "id": "Issue - 675063",
+      "expect": [
+        "missing_unclassified:Month"
+      ],
+      "note": "missing_unclassified: Month is the text 'null'"
+    },
+    "64": {
+      "id": "Issue - 675064",
+      "expect": [
+        "invalid_format:AMS Assignment Date"
+      ],
+      "note": "invalid_format: AMS Assignment Date '2026/07/15'"
+    },
+    "65": {
+      "id": "Issue - 675065",
+      "expect": [],
+      "note": "NO warning: 12-hour times with PM are read correctly"
+    },
+    "66": {
+      "id": "Issue - 675066",
+      "expect": [
+        "sla_resolution:SLA"
+      ],
+      "note": "sla_resolution: Sev 1 resolved 2 business days later (target 1)"
+    },
+    "67": {
+      "id": "Issue - 675067",
+      "expect": [],
+      "note": "NO warning: boundary, exactly 6 business days for Sev 3 - Medium"
+    },
+    "68": {
+      "id": "Issue - 675068",
+      "expect": [
+        "sla_resolution:SLA"
+      ],
+      "note": "sla_resolution: 7 business days for Sev 3 - Medium (one over the boundary)"
+    },
+    "69": {
+      "id": "Issue - 675069",
+      "expect": [],
+      "note": "NO warning: Fri -> Tue is 2 business days (weekend skipped)"
+    },
+    "70": {
+      "id": "Issue - 675070",
+      "expect": [
+        "sla_resolution:SLA"
+      ],
+      "note": "sla_resolution: Fri 24 -> Fri 31 Jul is 3 business days (28-29 holidays skipped), Sev 2 target 2"
+    },
+    "71": {
+      "id": "Issue - 675071",
+      "expect": [],
+      "note": "NO warning: response is 2 business hours (Mon 17-18 + Thu 9-10; 28-29 Jul holidays)"
+    },
+    "72": {
+      "id": "Issue - 675072",
+      "expect": [
+        "sla_response:SLA"
+      ],
+      "note": "sla_response: Sev 4 first response after 18 business hours (target 9)"
+    },
+    "73": {
+      "id": "Issue - 675073",
+      "expect": [
+        "sla_resolution:SLA"
+      ],
+      "note": "sla_resolution: SLA says Beyond but it was resolved in 1 business day (target 6) -> suggest Within"
+    },
+    "74": {
+      "id": "Issue - 675074",
+      "expect": [
+        "status_date_conflict:Resolution Date"
+      ],
+      "note": "status_date_conflict: status is still open (02) but a Resolution Date is filled"
+    },
+    "75": {
+      "id": "Issue - 675075",
+      "expect": [
+        "invalid_format:Creation Date/Time"
+      ],
+      "note": "invalid_format: Creation Date/Time is the Excel number '46220.04167' (Excel turned '16/7/2026 25:00' into 17/7/2026 1:00) -> suggest 17/7/2026 1:00; message says date/SLA checks were skipped"
+    },
+    "76": {
+      "id": "Issue - 675076",
+      "expect": [
+        "invalid_format:Respond Data/Time"
+      ],
+      "note": "invalid_format: Respond Data/Time '31/6/2026 10:00' (June has 30 days)"
+    },
+    "77": {
+      "id": "Issue - 675077",
+      "expect": [
+        "missing_expected:Resolution Date"
+      ],
+      "note": "AI: Defect Type mismatch (future CR request -> 10_New Requirement)"
+    },
+    "78": {
+      "id": "Issue - 675078",
+      "expect": [],
+      "note": "AI: Defect Type mismatch (failure at the source -> 18, recorded as 17)"
+    },
+    "79": {
+      "id": "Issue - 675079",
+      "expect": [],
+      "note": "AI: Defect Type mismatch (migration -> 06, recorded as 12)"
+    },
+    "80": {
+      "id": "Issue - 675080",
+      "expect": [],
+      "note": "AI: Severity too low (feed down for all units rated Sev 4)"
+    },
+    "81": {
+      "id": "Issue - 675081",
+      "expect": [],
+      "note": "AI: Long Term only repeats the one-off fix (not_resolution)"
+    },
+    "82": {
+      "id": "Issue - 675082",
+      "expect": [],
+      "note": "AI: Immediate is only a future plan (not_resolution)"
+    },
+    "83": {
+      "id": "Issue - 675083",
+      "expect": [],
+      "note": "AI: Inconsistent Content (Immediate blames source API, Long Term treats it as user knowledge)"
+    },
+    "84": {
+      "id": "Issue - 675084",
+      "expect": [],
+      "note": "NO AI warning expected: Thai text, consistent row (tests that Thai content is understood)"
+    },
+    "85": {
+      "id": "Issue - 675085",
+      "expect": [],
+      "note": "AI: Defect Type mismatch (09 without any reference to another defect -> 02)"
+    },
+    "86": {
+      "id": "Issue - 675086",
+      "expect": [],
+      "note": "AI: weak Immediate ('Fixed') and Long Term ('Monitor')"
+    }
+  }
+}

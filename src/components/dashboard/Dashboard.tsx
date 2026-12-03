@@ -24,10 +24,12 @@ import {
   describePeriod,
   filterByPeriod,
   listMonths,
+  monthLabel,
   summarizeMonths,
   type MonthSummary,
   type Period,
 } from "@/modules/dashboard/period/period-analysis";
+import type { StatusView } from "@/modules/data-quality/carry-over";
 import type { CSVRow } from "@/types/dataset";
 
 import CompanySeverityTable from "./company-severity/CompanySeverityTable";
@@ -58,14 +60,20 @@ type TableTab = "sla" | "company" | "defectType" | "severity" | "companySeverity
 const pctTone = (v: number | null) => (v === null ? "text-zinc-400" : v >= 90 ? "text-[#11855e]" : v >= 75 ? "text-[#b87503]" : "text-[#c22f25]");
 
 /** Statistics page: rule-based numbers only (AI lives on the Insights page). */
-export default function Dashboard({ rows }: { rows: CSVRow[] }) {
+/**
+ * `latestRows`: each defect once, with its newest status. `reportedRows`: each defect as the report of
+ * its creation month recorded it. They differ only when a defect appears in several monthly files.
+ */
+export default function Dashboard({ latestRows, reportedRows }: { latestRows: CSVRow[]; reportedRows: CSVRow[] }) {
   const [statusBy, setStatusBy] = useState<StatusDimension>("company");
   const [table, setTable] = useState<TableTab>("sla");
   const [company, setCompany] = useState<string>(ALL_COMPANIES);
   const [periodChoice, setPeriod] = useState<Period | null>(null);
+  const [viewChoice, setView] = useState<StatusView | null>(null);
 
-  const months = useMemo(() => listMonths(rows), [rows]);
-  const bounds = useMemo(() => dateBounds(rows), [rows]);
+  // Both views hold the same defects (same creation dates), so months and bounds do not depend on the view.
+  const months = useMemo(() => listMonths(latestRows), [latestRows]);
+  const bounds = useMemo(() => dateBounds(latestRows), [latestRows]);
   // Default: the latest month when the data covers several months (a monthly report), otherwise everything.
   const period: Period = useMemo(
     () => {
@@ -76,6 +84,11 @@ export default function Dashboard({ rows }: { rows: CSVRow[] }) {
     },
     [periodChoice, months]
   );
+
+  // One month: what that month's report said. All months / a range: how every defect ended up.
+  const hasCarryOver = latestRows !== reportedRows;
+  const view: StatusView = viewChoice ?? (period.kind === "month" ? "reported" : "latest");
+  const rows = hasCarryOver && view === "reported" ? reportedRows : latestRows;
 
   const filtered = company !== ALL_COMPANIES;
 
@@ -140,7 +153,28 @@ export default function Dashboard({ rows }: { rows: CSVRow[] }) {
         totalCount={rows.length}
       />
 
-      <PageGroup title="Overview" description={scopeLabel}>
+      {hasCarryOver && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-2.5">
+          <span className="text-sm font-medium text-ink">Defects carried over between monthly files</span>
+          <Tabs
+            variant="pill"
+            size="sm"
+            value={view}
+            onChange={setView}
+            items={[
+              { value: "reported", label: period.kind === "month" ? `As in the ${monthLabel(period.month)} report` : "As each month's report recorded" },
+              { value: "latest", label: "Latest status" },
+            ]}
+          />
+          <span className="text-xs text-zinc-500">
+            {view === "reported"
+              ? "Each defect counted once, with the status its creation month's report had. Matches the reports already sent."
+              : "Each defect counted once, with its status in the newest file. Shows how every defect ended up."}
+          </span>
+        </div>
+      )}
+
+      <PageGroup title="Overview" description={`${scopeLabel}${hasCarryOver ? ` · ${view === "reported" ? "as reported" : "latest status"}` : ""}`}>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <StatTile icon={<Layers />} label="Issues (excl. CR)" value={dist.totalIssues.toLocaleString()} delta={delta((x) => x.total, false)} hint={`${dist.excludedCRs} CRs excluded${vs(String(all.dist.totalIssues))}`} />
           <StatTile icon={<Timer />} label="SLA Compliance" value={`${h.compliance.toFixed(1)}%`} meter={h.compliance} delta={delta((x) => x.compliance, true, "pts")} tone={h.compliance >= 90 ? "good" : h.compliance >= 75 ? "warning" : "bad"} hint={`${m.beyondSLA} beyond SLA${vs(`${hAll.compliance.toFixed(1)}%`)}`} />

@@ -58,6 +58,96 @@ export function parseDateTime(value: unknown): Date | null {
   return new Date(year, month - 1, day, hour, minute, second);
 }
 
+const EXCEL_EPOCH = Date.UTC(1899, 11, 30);
+
+/** Excel stores dates as days since 30/12/1899; a CSV saved from Excel can contain that number. */
+export function fromExcelSerial(value: string): Date | null {
+  const text = value.trim();
+  if (!/^\d{4,6}(\.\d+)?$/.test(text)) return null;
+  const serial = Number(text);
+  // 1/1/1990 .. 31/12/2100: anything else is just a number.
+  if (serial < 32874 || serial > 73415) return null;
+  const utc = new Date(EXCEL_EPOCH + Math.round(serial * 86_400) * 1000);
+  return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate(), utc.getUTCHours(), utc.getUTCMinutes());
+}
+
+/** Says in plain words why a value is not a readable date, for the warning message. */
+export function describeDateProblem(value: string): string {
+  const text = value.trim();
+
+  const serial = fromExcelSerial(text);
+  if (serial) {
+    const time = serial.getHours() || serial.getMinutes() ? ` ${serial.getHours()}:${String(serial.getMinutes()).padStart(2, "0")}` : "";
+    return `looks like an Excel date number (= ${serial.getDate()}/${serial.getMonth() + 1}/${serial.getFullYear()}${time}); the cell was saved as a number`;
+  }
+
+  const dmy = text.match(DMY);
+  const iso = dmy ? null : text.match(ISO);
+  if (!dmy && !iso) {
+    return /^\d{4}\/\d{1,2}\/\d{1,2}/.test(text)
+      ? "year-first with slashes is not accepted; write D/M/YYYY"
+      : "not in D/M/YYYY or D/M/YYYY H:MM format";
+  }
+
+  const [day, month, year] = dmy
+    ? [Number(dmy[1]), Number(dmy[2]), Number(dmy[3])]
+    : [Number(iso![3]), Number(iso![2]), Number(iso![1])];
+  const [hour, minute] = dmy ? [Number(dmy[4] ?? 0), Number(dmy[5] ?? 0)] : [Number(iso![4] ?? 0), Number(iso![5] ?? 0)];
+  const period = dmy?.[7];
+
+  if (month < 1 || month > 12) return `month ${month} does not exist`;
+  const days = new Date(year, month, 0).getDate();
+  if (day < 1 || day > days) return `${MONTH_NAMES[month - 1]} ${year} has ${days} days`;
+  if (period && (hour < 1 || hour > 12)) return `hour ${hour} cannot be used with ${period.toUpperCase()}`;
+  if (hour > 23) return `hour ${hour} does not exist (00-23)`;
+  if (minute > 59) return `minute ${minute} does not exist (00-59)`;
+  return "not a valid date";
+}
+
+/** "D/M/YYYY" or "D/M/YYYY H:MM" (time only when it is not midnight), the report's own format. */
+export function formatReportDate(date: Date, withTime: boolean): string {
+  const day = `${date.getDate()}/${date.getMonth() + 1}/${date.getFullYear()}`;
+  return withTime ? `${day} ${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}` : day;
+}
+
+/** A readable rewrite of an unreadable date when the intent is certain (Excel number, year-first slashes). */
+export function suggestDateFix(value: string, withTime: boolean): string | null {
+  const text = value.trim();
+  const serial = fromExcelSerial(text);
+  if (serial) return formatReportDate(serial, withTime);
+
+  const yearFirst = text.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(\s+.*)?$/);
+  if (yearFirst) {
+    const candidate = `${Number(yearFirst[3])}/${Number(yearFirst[2])}/${yearFirst[1]}${yearFirst[4] ?? ""}`;
+    return parseDateTime(candidate) ? candidate : null;
+  }
+  return null;
+}
+
+/** Month column value: "July", "Jul", "July 2026", "Jul-26", "7/2026", "2026-07". Year is null when not written. */
+export function parseMonthValue(value: string | null | undefined): { month: number; year: number | null } | null {
+  const text = (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!text) return null;
+
+  const byName = text.match(/^([a-z]+)\.?(?:[\s\-/,']+(\d{2}|\d{4}))?$/);
+  if (byName) {
+    const name = byName[1];
+    const index = MONTH_NAMES.findIndex((m) => m.toLowerCase() === name || (name.length >= 3 && m.toLowerCase().startsWith(name)));
+    if (index < 0) return null;
+    const y = byName[2];
+    return { month: index + 1, year: y ? (y.length === 2 ? 2000 + Number(y) : Number(y)) : null };
+  }
+
+  const monthYear = text.match(/^(\d{1,2})\/(\d{4})$/);
+  const yearMonth = text.match(/^(\d{4})-(\d{1,2})$/);
+  const [m, y] = monthYear
+    ? [Number(monthYear[1]), Number(monthYear[2])]
+    : yearMonth
+      ? [Number(yearMonth[2]), Number(yearMonth[1])]
+      : [0, 0];
+  return m >= 1 && m <= 12 ? { month: m, year: y } : null;
+}
+
 /** "YYYY-MM-DD" key in local time. */
 export function toDateKey(date: Date): string {
   return [

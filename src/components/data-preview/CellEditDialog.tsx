@@ -1,18 +1,19 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { CheckCircle2, PencilLine, RotateCcw, X } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
+import { CheckCircle2, CopyCheck, PencilLine, RotateCcw, X } from "lucide-react";
 
 import { buttonClass } from "@/components/ui/badge";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { cn } from "@/lib/utils";
 import { detectIssues } from "@/modules/data-quality/detect-issues";
+import { similarFixes } from "@/modules/data-quality/fixes";
 import { WARNING_CATALOG, type RowWarning } from "@/modules/data-quality/warnings";
 import { ALLOWED_VALUES, COLUMNS } from "@/modules/domain/defect-domain";
 import { isMissing } from "@/modules/profiling/missing-values";
 import { profileDataset } from "@/modules/profiling/profile-dataset";
 
-import { LevelTag } from "./warning-tag";
+import { DismissControl, LevelTag } from "./warning-tag";
 
 const FORMAT_HINTS: Record<string, string> = {
   [COLUMNS.creation]: "Format: D/M/YYYY H:MM, e.g. 16/7/2026 10:00",
@@ -36,7 +37,7 @@ interface Props {
 }
 
 export default function CellEditDialog({ rowIndex, column, onClose }: Props) {
-  const { rows, originalRows, profile, issues, updateCell, revertCell } = useWorkspace();
+  const { rows, originalRows, rowSources, profile, issues, updateCell, updateCells, revertCell, dismissWarning } = useWorkspace();
 
   const row = rows[rowIndex];
   const current = row?.[column] ?? "";
@@ -48,15 +49,16 @@ export default function CellEditDialog({ rowIndex, column, onClose }: Props) {
     () => (issues.get(rowIndex)?.warnings ?? []).filter((w) => w.columns.includes(column)),
     [issues, rowIndex, column]
   );
+  const allWarnings = useMemo(() => [...issues.values()].flatMap((r) => r.warnings), [issues]);
 
   // Re-run the rule and profile checks on the draft, so the user sees whether it fixes the problem.
   const preview = useMemo(() => {
     if (!profile || deferred === current) return null;
     const next = rows.slice();
     next[rowIndex] = { ...row, [column]: deferred };
-    const after = detectIssues(next, profileDataset(next, profile.fileName)).get(rowIndex)?.warnings ?? [];
+    const after = detectIssues(next, profileDataset(next, profile.fileName), [], { sources: rowSources }).get(rowIndex)?.warnings ?? [];
     return after.filter((w) => w.columns.includes(column));
-  }, [deferred, current, rows, row, rowIndex, column, profile]);
+  }, [deferred, current, rows, row, rowIndex, column, profile, rowSources]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -116,9 +118,38 @@ export default function CellEditDialog({ rowIndex, column, onClose }: Props) {
               {warnings.length === 1 ? "Warning" : `Warnings (${warnings.length})`}
             </h3>
             {warnings.length === 0 && <p className="text-sm text-zinc-500">This cell has no warning any more.</p>}
-            {warnings.map((w, i) => (
-              <WarningDetail key={`${w.type}-${i}`} warning={w} row={row} column={column} />
-            ))}
+            {warnings.map((w, i) => {
+              const similar = w.columns[0] === column ? similarFixes(w, allWarnings, rows) : [];
+              return (
+                <WarningDetail key={`${w.type}-${i}`} warning={w} row={row} column={column}>
+                  <div className="flex flex-wrap items-start gap-3 pt-1">
+                    {similar.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateCells(
+                            similar.map(({ rowIndex: r, column: c, value }) => ({ rowIndex: r, column: c, value })),
+                            `Set ${column} to "${w.suggestion}" on ${similar.length} rows`
+                          );
+                          onClose();
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-brand-200 bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-100"
+                        title={`Rows ${similar.map((f) => f.rowIndex + 1).join(", ")}`}
+                      >
+                        <CopyCheck className="size-3.5" />
+                        Use &quot;{w.suggestion}&quot; on all {similar.length} rows with this problem
+                      </button>
+                    )}
+                    <DismissControl
+                      onDismiss={(reason) => {
+                        dismissWarning(w, reason);
+                        if (warnings.length === 1) onClose();
+                      }}
+                    />
+                  </div>
+                </WarningDetail>
+              );
+            })}
           </section>
 
           {/* Values */}
@@ -231,7 +262,7 @@ export default function CellEditDialog({ rowIndex, column, onClose }: Props) {
 }
 
 /** One warning: label, message, what the check means, and the other columns it compares against. */
-function WarningDetail({ warning, row, column }: { warning: RowWarning; row: Record<string, string | null>; column: string }) {
+function WarningDetail({ warning, row, column, children }: { warning: RowWarning; row: Record<string, string | null>; column: string; children?: ReactNode }) {
   const related = warning.columns.filter((c) => c !== column && c in row);
   return (
     <div className="space-y-1.5 rounded-lg border border-zinc-200 p-3">
@@ -248,6 +279,7 @@ function WarningDetail({ warning, row, column }: { warning: RowWarning; row: Rec
           ))}
         </dl>
       )}
+      {children}
     </div>
   );
 }

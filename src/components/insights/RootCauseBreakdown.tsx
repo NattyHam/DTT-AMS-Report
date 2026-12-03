@@ -13,9 +13,9 @@ import { summarizeRootCauses } from "@/modules/insights/root-causes";
 const GRID = "grid-cols-[minmax(0,1.4fr)_minmax(9rem,1fr)_6.5rem_5.5rem_minmax(0,1.3fr)]";
 
 export default function RootCauseBreakdown({ onOpenDataCheck }: { onOpenDataCheck: () => void }) {
-  const { rows, rowItems, checkResults, check } = useWorkspace();
+  const { statRows, statItems, checkResults, check } = useWorkspace();
 
-  const data = useMemo(() => summarizeRootCauses(rows, rowItems, checkResults), [rows, rowItems, checkResults]);
+  const data = useMemo(() => summarizeRootCauses(statRows, statItems, checkResults), [statRows, statItems, checkResults]);
 
   const maxCount = Math.max(1, ...data.items.map((i) => i.count));
 

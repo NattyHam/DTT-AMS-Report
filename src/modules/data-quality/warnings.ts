@@ -44,6 +44,18 @@ export const WARNING_CATALOG = {
     source: "rule",
     description: "The same Tracking ID is used by more than one row.",
   },
+  carried_over: {
+    label: "Carried Over",
+    level: "info",
+    source: "rule",
+    description: "The same defect (Tracking ID and creation time) is in more than one monthly file; statistics count it once, from the latest report.",
+  },
+  carry_over_status: {
+    label: "Closed but Listed Again",
+    level: "warning",
+    source: "rule",
+    description: "The defect is closed or rejected in one monthly file but appears again in a later one.",
+  },
   inconsistent_format: {
     label: "Inconsistent Format",
     level: "info",
@@ -55,6 +67,18 @@ export const WARNING_CATALOG = {
     level: "error",
     source: "rule",
     description: "A date happens before the defect was created.",
+  },
+  date_range: {
+    label: "Unlikely Date",
+    level: "warning",
+    source: "rule",
+    description: "The year is far in the past or future, usually a typo (2062 for 2026).",
+  },
+  status_date_conflict: {
+    label: "Status vs Resolution Date",
+    level: "warning",
+    source: "rule",
+    description: "Status says the fix is not finished, but a Resolution Date is filled.",
   },
   month_mismatch: {
     label: "Month Mismatch",
@@ -78,7 +102,7 @@ export const WARNING_CATALOG = {
     label: "SLA Mismatch (Resolution)",
     level: "warning",
     source: "rule",
-    description: "Resolution time computed from the dates does not agree with the SLA column.",
+    description: "Resolution and response times computed from the dates do not agree with the SLA column (Within or Beyond).",
   },
   sla_response: {
     label: "SLA Mismatch (Response)",
@@ -128,6 +152,7 @@ export interface RowWarning {
   type: WarningType;
   columns: string[];
   message: string;
+  /** Proposed new value for the first column in `columns`. */
   suggestion?: string;
   level: WarningLevel;
   /** AI could not decide; needs a human to look. */

@@ -8,6 +8,7 @@ import { useWorkspace, type ReportMeta } from "@/components/workspace/workspace-
 import { cn } from "@/lib/utils";
 import { filterByPeriod, listMonths, type Period } from "@/modules/dashboard/period/period-analysis";
 import { companiesIn, defaultPeriod } from "@/modules/dashboard/stats-scope";
+import type { StatusView } from "@/modules/data-quality/carry-over";
 
 import type { ReportConfig, ReportScope } from "./report-types";
 
@@ -24,7 +25,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 export default function ExportDialog({ onClose, onOpen }: { onClose: () => void; onOpen: (config: ReportConfig, meta: ReportMeta) => void }) {
-  const { rows, insights, check, reportMeta, setReportMeta } = useWorkspace();
+  const { statRows: rows, reportedRows, insights, check, reportMeta, setReportMeta } = useWorkspace();
+  const hasCarryOver = rows !== reportedRows;
+  const [viewChoice, setViewChoice] = useState<StatusView | null>(null);
 
   const months = useMemo(() => listMonths(rows), [rows]);
   const [period, setPeriod] = useState<Period>(() => defaultPeriod(months));
@@ -37,10 +40,12 @@ export default function ExportDialog({ onClose, onOpen }: { onClose: () => void;
 
   const toggle = (key: keyof typeof sections) => setSections((s) => ({ ...s, [key]: !s[key] }));
   const periodValue = period.kind === "month" ? period.month : "all";
+  // Same default as the dashboard: one month as its report recorded it, all months with the latest status.
+  const statusView: StatusView = viewChoice ?? (period.kind === "month" ? "reported" : "latest");
 
   const open = () => {
     setReportMeta(meta);
-    onOpen({ period, scope, company: scope === "company" ? company : null, sections }, meta);
+    onOpen({ period, scope, company: scope === "company" ? company : null, sections, statusView: hasCarryOver ? statusView : "latest" }, meta);
   };
 
   const SCOPES: { value: ReportScope; label: string; hint: string }[] = [
@@ -92,6 +97,22 @@ export default function ExportDialog({ onClose, onOpen }: { onClose: () => void;
               {months.map((m) => <option key={m.key} value={m.key}>{m.label} ({m.count} rows)</option>)}
             </select>
           </Field>
+
+          {hasCarryOver && (
+            <Field
+              label="Defects carried over between monthly files"
+              hint={
+                statusView === "reported"
+                  ? "Each defect with the status its creation month's report had: a past month prints the same numbers as the report sent then."
+                  : "Each defect with its status in the newest file: how every defect ended up."
+              }
+            >
+              <select className={INPUT} value={statusView} onChange={(e) => setViewChoice(e.target.value as StatusView)}>
+                <option value="reported">{period.kind === "month" ? "As in that month's report" : "As each month's report recorded"}</option>
+                <option value="latest">Latest status</option>
+              </select>
+            </Field>
+          )}
 
           <div className="space-y-2">
             <span className="text-sm font-medium text-ink">Scope</span>

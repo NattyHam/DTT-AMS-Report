@@ -130,6 +130,25 @@ export function isRejectedStatus(value: string | null | undefined): boolean {
   return statusCode(value) === "08";
 }
 
+/**
+ * Issue statuses where the fix is not finished, so there is no Resolution Date yet.
+ * (04 Fixed - Ready for Retest and 08 Rejected do carry a date; CRs are handled separately.)
+ */
+const OPEN_STATUS_CODES = new Set(["02", "03", "05", "19", "20"]);
+
+export function isOpenStatus(value: string | null | undefined): boolean {
+  const code = statusCode(value);
+  return code !== null && OPEN_STATUS_CODES.has(code) && !isCRStatus(value);
+}
+
+/** Columns that hold a date (with or without a time). */
+export const DATE_COLUMNS: readonly string[] = [
+  COLUMNS.creation,
+  COLUMNS.assignment,
+  COLUMNS.respond,
+  COLUMNS.resolutionDate,
+];
+
 /* ---------- Defect Type ---------- */
 
 export const DEFECT_TYPES = [

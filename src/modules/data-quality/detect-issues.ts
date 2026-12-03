@@ -1,10 +1,11 @@
 import type { CSVRow, DatasetProfile } from "@/types/dataset";
 
-import { parseDateTime } from "@/modules/domain/date-time";
-import { ALLOWED_VALUES } from "@/modules/domain/defect-domain";
+import { describeDateProblem, parseDateTime, suggestDateFix } from "@/modules/domain/date-time";
+import { ALLOWED_VALUES, COLUMNS, DATE_COLUMNS } from "@/modules/domain/defect-domain";
 import { isMissing } from "@/modules/profiling/missing-values";
 
-import { runRuleChecks } from "./rule-checks";
+import { analyzeCarryOver, type CarryOverAnalysis } from "./carry-over";
+import { runRuleChecks, type RuleCheckOptions } from "./rule-checks";
 import { LEVEL_ORDER, makeWarning, type RowWarning } from "./warnings";
 
 const isNumeric = (v: string) => {
@@ -19,7 +20,7 @@ const isBoolean = (v: string) =>
   ["true", "false", "yes", "no", "1", "0"].includes(v.trim().toLowerCase());
 
 /** Checks that come from the column profile: missing, type, duplicate rows, formatting. */
-function profileChecks(rows: CSVRow[], profile: DatasetProfile): RowWarning[] {
+function profileChecks(rows: CSVRow[], profile: DatasetProfile, carry: CarryOverAnalysis): RowWarning[] {
   const warnings: RowWarning[] = [];
   const columns = profile.columns;
 
@@ -37,22 +38,39 @@ function profileChecks(rows: CSVRow[], profile: DatasetProfile): RowWarning[] {
     );
   });
 
-  // Values that do not match the column's detected type.
+  // Values that do not match the column's type. The report's date columns are always dates,
+  // whatever the profile guessed (a column of Excel date numbers looks numeric).
+  const typeOf = (column: (typeof columns)[number]) =>
+    DATE_COLUMNS.includes(column.name) ? "date" : column.type;
+
   rows.forEach((row, rowIndex) => {
     columns.forEach((column) => {
       const value = row[column.name];
       if (isMissing(value)) return;
       const text = value as string;
+      const type = typeOf(column);
+
+      if (type === "date") {
+        if (parseDateTime(text) !== null) return;
+        // Every date and SLA check needs the creation time, so say that they did not run.
+        const skipped = column.name === COLUMNS.creation ? " Date order and SLA checks were skipped for this row." : "";
+        const withTime = column.name === COLUMNS.creation || column.name === COLUMNS.respond;
+        warnings.push(
+          makeWarning("invalid_format", rowIndex, [column.name],
+            `"${text}" is not a valid date: ${describeDateProblem(text)}.${skipped}`,
+            { suggestion: suggestDateFix(text, withTime) ?? undefined })
+        );
+        return;
+      }
 
       const bad =
-        (column.type === "date" && parseDateTime(text) === null) ||
-        (column.type === "numeric" && !isNumeric(text)) ||
-        (column.type === "boolean" && !isBoolean(text));
+        (type === "numeric" && !isNumeric(text)) ||
+        (type === "boolean" && !isBoolean(text));
 
       if (bad) {
         warnings.push(
           makeWarning("invalid_format", rowIndex, [column.name],
-            `"${text}" cannot be read as a ${column.type} value.`)
+            `"${text}" cannot be read as a ${type} value.`)
         );
       }
     });
@@ -64,7 +82,9 @@ function profileChecks(rows: CSVRow[], profile: DatasetProfile): RowWarning[] {
     const key = JSON.stringify(columns.map((c) => row[c.name] ?? null));
     groups.set(key, [...(groups.get(key) ?? []), rowIndex]);
   });
-  groups.forEach((indexes) => {
+  groups.forEach((group) => {
+    // An unchanged defect carried into the next month's file is not a duplicate row.
+    const indexes = group.filter((i) => !group.some((j) => j !== i && carry.chains.get(i)?.includes(j)));
     if (indexes.length < 2) return;
     indexes.forEach((rowIndex) => {
       const others = indexes.filter((i) => i !== rowIndex).map((i) => i + 1);
@@ -131,9 +151,11 @@ export interface RowIssues {
 export function detectIssues(
   rows: CSVRow[],
   profile: DatasetProfile,
-  aiWarnings: RowWarning[] = []
+  aiWarnings: RowWarning[] = [],
+  options: RuleCheckOptions = {}
 ): Map<number, RowIssues> {
-  const all = [...profileChecks(rows, profile), ...runRuleChecks(rows), ...aiWarnings];
+  const carryOver = options.carryOver ?? analyzeCarryOver(rows, options.sources);
+  const all = [...profileChecks(rows, profile, carryOver), ...runRuleChecks(rows, { ...options, carryOver }), ...aiWarnings];
   const byRow = new Map<number, RowIssues>();
 
   all.forEach((warning) => {

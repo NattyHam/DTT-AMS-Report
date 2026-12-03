@@ -30,7 +30,7 @@ export default function ReportPage() {
 
   const data: ReportData | null = useMemo(() => {
     if (!payload) return null;
-    const { rows } = payload;
+    const rows = payload.config.statusView === "reported" && payload.reportedRows ? payload.reportedRows : payload.rows;
     const rowItems = rows.map(toContentCheckItem);
     const checkResults = new Map(Object.entries(payload.checkResults));
     const aiWarnings = rowItems.flatMap((item, i) => {
@@ -46,7 +46,10 @@ export default function ReportPage() {
       insights: payload.insights,
       rowItems,
       checkResults,
-      issues: detectIssues(rows, profileDataset(rows, payload.fileName), aiWarnings),
+      issues: payload.quality
+        ? new Map(payload.quality.issues.map((r) => [r.rowIndex, r]))
+        : detectIssues(rows, profileDataset(rows, payload.fileName), aiWarnings),
+      qualityRowCount: payload.quality?.rowCount ?? rows.length,
       recurrence: analyzeRecurrence(rows),
       reviewed: { checked: [...unique].filter((id) => checkResults.has(id)).length, total: unique.size },
     };

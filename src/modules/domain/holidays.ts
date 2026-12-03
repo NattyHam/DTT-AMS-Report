@@ -56,3 +56,10 @@ export const HOLIDAY_YEARS = Object.keys(THAI_HOLIDAYS).map(Number);
 export function isThaiHoliday(dateKey: string): boolean {
   return HOLIDAY_SET.has(dateKey);
 }
+
+export const hasHolidayCalendar = (year: number) => year in THAI_HOLIDAYS;
+
+/** Years among the given ones that have no holiday calendar, sorted. */
+export function yearsWithoutHolidayCalendar(years: Iterable<number>): number[] {
+  return [...new Set(years)].filter((y) => !hasHolidayCalendar(y)).sort((a, b) => a - b);
+}

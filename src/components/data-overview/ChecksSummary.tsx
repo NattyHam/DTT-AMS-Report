@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CheckCircle2, ChevronDown, ShieldCheck, Sparkles } from "lucide-react";
+import { CalendarX2, CheckCircle2, ChevronDown, ShieldCheck, Sparkles } from "lucide-react";
 
 import { Badge, buttonClass, type BadgeTone } from "@/components/ui/badge";
 import { Section } from "@/components/ui/section";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { cn } from "@/lib/utils";
+import { yearsMissingHolidays } from "@/modules/data-quality/rule-checks";
 import {
   LEVEL_ORDER,
   WARNING_CATALOG,
@@ -28,8 +29,9 @@ export const LEVEL_LABEL: Record<WarningLevel, string> = {
 
 /** Failing checks first; passed checks fold into one line. */
 export default function ChecksSummary({ onOpenPreview }: { onOpenPreview: () => void }) {
-  const { issues } = useWorkspace();
+  const { issues, rows } = useWorkspace();
   const [showPassed, setShowPassed] = useState(false);
+  const noCalendar = useMemo(() => yearsMissingHolidays(rows), [rows]);
 
   const { counts, aiCounts } = useMemo(() => {
     const map = new Map<WarningType, Set<number>>();
@@ -60,6 +62,16 @@ export default function ChecksSummary({ onOpenPreview }: { onOpenPreview: () => 
       actions={<button type="button" onClick={onOpenPreview} className={buttonClass.secondary}>Review rows</button>}
       bodyClassName="p-0"
     >
+      {noCalendar.length > 0 && (
+        <p className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-xs text-amber-800">
+          <CalendarX2 className="mt-px size-4 shrink-0" />
+          <span>
+            No Thai holiday calendar for {noCalendar.join(", ")}: SLA checks for those dates skip weekends only,
+            so a defect handled over a public holiday may be flagged wrongly. Add the year to{" "}
+            <code className="font-mono">src/modules/domain/holidays.ts</code>.
+          </span>
+        </p>
+      )}
       <ul className="divide-y divide-zinc-100">
         {failing.map((type) => {
           const info = WARNING_CATALOG[type];

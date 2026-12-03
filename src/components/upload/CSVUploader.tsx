@@ -10,20 +10,23 @@ import { profileDataset } from "@/modules/profiling/profile-dataset";
 import type { CSVRow, DatasetProfile } from "@/types/dataset";
 
 interface Props {
-  onDataLoaded: (rows: CSVRow[], profile: DatasetProfile) => void;
+  /** `sources` holds the file name of every row, so the same defect in two monthly files is recognised. */
+  onDataLoaded: (rows: CSVRow[], profile: DatasetProfile, sources: string[]) => void;
   /**
    * "drop" = large drop zone (empty state), "replace" = compact replace button,
    * "append" = compact button that adds the files to the rows already loaded.
    */
   variant?: "drop" | "replace" | "append";
   /** Rows and name already loaded; used by "append". */
-  current?: { rows: CSVRow[]; fileName: string };
+  current?: { rows: CSVRow[]; fileName: string; sources: string[] };
 }
 
 interface Parsed {
   name: string;
   rows: CSVRow[];
   headers: string[];
+  /** File of each row; defaults to `name`. Set for data that was already combined. */
+  sources?: string[];
 }
 
 function parseFile(file: File): Promise<Parsed> {
@@ -51,7 +54,7 @@ function parseFile(file: File): Promise<Parsed> {
 }
 
 /** Several monthly files become one dataset; rows keep every column of every file. */
-function combine(parts: Parsed[]): { rows: CSVRow[]; name: string; warning: string | null } {
+function combine(parts: Parsed[]): { rows: CSVRow[]; sources: string[]; name: string; warning: string | null } {
   const headers = parts[0]?.headers ?? [];
   const mismatched = parts.filter((p) => p.headers.join("|") !== headers.join("|")).map((p) => p.name);
   const allHeaders = [...new Set(parts.flatMap((p) => p.headers))];
@@ -60,11 +63,14 @@ function combine(parts: Parsed[]): { rows: CSVRow[]; name: string; warning: stri
     p.rows.map((row) => Object.fromEntries(allHeaders.map((h) => [h, row[h] ?? ""])) as CSVRow)
   );
 
+  const sources = parts.flatMap((p) => p.rows.map((_, i) => p.sources?.[i] ?? p.name));
+
   // A previous combined name ("2 files (a.csv, b.csv)") is unpacked so names never nest.
   const names = parts.flatMap((p) => p.name.match(/^\d+ files \((.*)\)$/)?.[1].split(", ") ?? [p.name]);
 
   return {
     rows,
+    sources,
     name: names.length === 1 ? names[0] : `${names.length} files (${names.join(", ")})`,
     warning: mismatched.length ? `Columns differ in: ${mismatched.join(", ")}. Missing columns are left empty.` : null,
   };
@@ -87,12 +93,12 @@ export default function CSVUploader({ onDataLoaded, variant = "drop", current }:
     try {
       const parsed = await Promise.all(files.map(parseFile));
       if (variant === "append" && current) {
-        parsed.unshift({ name: current.fileName, rows: current.rows, headers: Object.keys(current.rows[0] ?? {}) });
+        parsed.unshift({ name: current.fileName, rows: current.rows, headers: Object.keys(current.rows[0] ?? {}), sources: current.sources });
       }
-      const { rows, name, warning } = combine(parsed);
+      const { rows, sources, name, warning } = combine(parsed);
       if (rows.length === 0) throw new Error("The CSV file contains no data.");
       if (warning) setNotice(warning);
-      onDataLoaded(rows, profileDataset(rows, name));
+      onDataLoaded(rows, profileDataset(rows, name), sources);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not read the file.");
     } finally {

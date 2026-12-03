@@ -42,7 +42,10 @@ export interface ReportData {
   insights: DashboardInsights | null;
   rowItems: ContentCheckItem[];
   checkResults: Map<string, ContentCheckResult>;
+  /** Warnings of every loaded row, by row index (not indexes into `rows`). */
   issues: Map<number, RowIssues>;
+  /** Rows the warnings were counted over (all loaded rows, including carried-over copies). */
+  qualityRowCount: number;
   recurrence: RecurrenceAnalysis;
   reviewed: { checked: number; total: number };
 }
@@ -265,7 +268,7 @@ export function buildPages(data: ReportData): PageSpec[] {
         body: (
           <>
             <SectionTitle title="Data Quality" subtitle="Checks on every uploaded row" />
-            <Block title="Rows Flagged by Check" note={`${data.issues.size} of ${rows.length} rows have at least one finding · AI review: ${data.reviewed.checked}/${data.reviewed.total} unique rows reviewed`}>
+            <Block title="Rows Flagged by Check" note={`${data.issues.size} of ${data.qualityRowCount} rows have at least one finding · AI review: ${data.reviewed.checked}/${data.reviewed.total} unique rows reviewed`}>
               <table className="w-full text-[11px]">
                 <thead className="text-left text-zinc-500">
                   <tr className="border-b border-zinc-200">
@@ -345,7 +348,11 @@ export default function ReportDocument({ data, generated }: { data: ReportData; 
         <dl className="grid grid-cols-[7rem_1fr] gap-y-1 text-[12px]">
           {meta.preparedBy && (<><dt className="text-zinc-500">Prepared by</dt><dd className="font-medium">{meta.preparedBy}</dd></>)}
           <dt className="text-zinc-500">Generated</dt><dd>{generated}</dd>
-          <dt className="text-zinc-500">Source</dt><dd className="text-zinc-600">{data.fileName} · {periodRows.toLocaleString()} rows in period</dd>
+          <dt className="text-zinc-500">Source</dt><dd className="text-zinc-600">
+            {data.fileName} · {periodRows.toLocaleString()} rows in period
+            {config.statusView === "reported" && " · carried-over defects as each month's report recorded them"}
+            {config.statusView === "latest" && " · carried-over defects with their latest status"}
+          </dd>
         </dl>
 
         {meta.notes.trim() && (
